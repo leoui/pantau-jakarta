@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0a0e13" />
+<meta name="description" content="Pantau Jakarta — live CCTV situational dashboard for DKI Jakarta." />
+<title>PANTAU JAKARTA — Live CCTV Ops</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='9' fill='none' stroke='%2348AFF0' stroke-width='2'/><circle cx='12' cy='12' r='3' fill='%2348AFF0'/></svg>" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="vendor/leaflet.css" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="ops-header" role="banner">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <circle cx="12" cy="12" r="2.6" fill="currentColor"/>
+      <path d="M12 0v5M12 19v5M0 12h5M19 12h5" stroke="currentColor" stroke-width="1.6"/>
+    </svg>
+    <div class="brand-text">
+      <span class="brand-name">PANTAU<span class="brand-sep">//</span>JAKARTA</span>
+      <span class="brand-sub">CCTV SITUATIONAL OVERWATCH · DKI</span>
+    </div>
+  </div>
+
+  <div class="kpis" aria-label="Ringkasan">
+    <div class="kpi"><span class="kpi-num" id="kpiCams">0</span><span class="kpi-lbl">KAMERA</span></div>
+    <div class="kpi kpi-up"><span class="kpi-num" id="kpiUp">–</span><span class="kpi-lbl">AKTIF</span></div>
+    <div class="kpi kpi-down"><span class="kpi-num" id="kpiDown">–</span><span class="kpi-lbl">DOWN</span></div>
+  </div>
+
+  <div class="clock-block">
+    <span class="live-dot" aria-hidden="true"></span>
+    <span class="clock" id="clock">--:--:--</span>
+    <span class="clock-tz">WIB</span>
+  </div>
+</header>
+
+<main class="ops-main">
+  <!-- Control panel (sidebar on desktop, bottom sheet on mobile) -->
+  <section class="panel" id="panel" aria-label="Daftar kamera">
+    <div class="sheet-handle" id="sheetHandle" role="button" tabindex="0"
+         aria-label="Buka atau tutup panel daftar kamera"><span></span></div>
+
+    <div class="panel-head">
+      <label class="search" for="searchInput">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2"/></svg>
+        <input id="searchInput" type="search" placeholder="Cari kamera, kelurahan, kecamatan…"
+               autocomplete="off" autocapitalize="off" spellcheck="false" />
+      </label>
+
+      <div class="chip-row" id="wilayahChips" role="tablist" aria-label="Filter wilayah"></div>
+
+      <div class="chip-row status-row" id="statusChips" role="tablist" aria-label="Filter status"></div>
+
+      <div class="select-row">
+        <label class="select-wrap">
+          <span class="select-lbl">KECAMATAN</span>
+          <select id="kecSelect"><option value="">Semua kecamatan</option></select>
+        </label>
+        <label class="select-wrap select-sort">
+          <span class="select-lbl">URUTKAN</span>
+          <select id="sortSelect">
+            <option value="name">Nama A–Z</option>
+            <option value="status">Status (aktif dulu)</option>
+            <option value="wilayah">Wilayah</option>
+          </select>
+        </label>
+        <button class="ghost-btn" id="resetBtn" type="button">Reset</button>
+      </div>
+
+      <div class="status-bar">
+        <button class="ghost-btn status-refresh" id="statusBtn" type="button">Periksa status</button>
+        <span class="status-note" id="statusNote">Status belum diperiksa</span>
+      </div>
+    </div>
+
+    <div class="list-meta"><span id="listCount">0</span> kamera ditampilkan</div>
+    <ul class="cam-list" id="camList"></ul>
+  </section>
+
+  <!-- Map -->
+  <section class="map-wrap" aria-label="Peta kamera">
+    <div id="map"></div>
+    <div class="map-attrib-spacer" aria-hidden="true"></div>
+  </section>
+
+  <!-- Feed viewer -->
+  <aside class="viewer" id="viewer" aria-label="Tayangan kamera" hidden>
+    <div class="viewer-head">
+      <div class="viewer-title">
+        <span class="viewer-eyebrow">LIVE FEED</span>
+        <h2 id="viewerName">—</h2>
+        <p class="viewer-loc" id="viewerLoc">—</p>
+      </div>
+      <button class="icon-btn" id="viewerClose" type="button" aria-label="Tutup tayangan">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+    </div>
+
+    <div class="viewer-screen" id="viewerScreen">
+      <div class="scanline" aria-hidden="true"></div>
+      <iframe id="viewerFrame" title="Tayangan CCTV" allow="autoplay; fullscreen"
+              referrerpolicy="no-referrer" loading="lazy"></iframe>
+    </div>
+
+    <p class="viewer-note">
+      Stream berasal dari sumber publik (Bali Tower / Jakarta Smart City).
+      Jika layar kosong, kamera sedang offline atau ID berubah —
+      <a id="viewerExt" href="#" target="_blank" rel="noopener">buka di sumber ↗</a>
+    </p>
+
+    <div class="viewer-actions">
+      <button class="ghost-btn" id="copyLinkBtn" type="button">Salin tautan stream</button>
+      <button class="ghost-btn" id="centerBtn" type="button">Pusatkan di peta</button>
+    </div>
+  </aside>
+</main>
+
+<script src="vendor/leaflet.js"></script>
+<script src="cameras.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
